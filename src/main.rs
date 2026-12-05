@@ -1,5 +1,7 @@
+mod extract;
 mod probe;
 
+use extract::{ExtractOptions, OutputFormat, TrackSelection};
 use std::env;
 use std::path::Path;
 use std::process;
@@ -11,26 +13,37 @@ fn main() {
     }
 
     let args: Vec<String> = env::args().skip(1).collect();
-    let Some(path) = args.first() else {
-        println!("vasplit: provide a video path to inspect.");
+    let Some(path_str) = args.first() else {
+        println!("Usage: vasplit <video-file>");
         return;
     };
 
-    match probe::inspect(Path::new(path)) {
-        Ok(info) => {
-            println!("Size: {} bytes", info.size_bytes);
-            if let Some(us) = info.duration_us {
-                println!("Duration: {:.2}s", us as f64 / 1_000_000.0);
+    let path = Path::new(path_str);
+    let info = match probe::inspect(path) {
+        Ok(i) => i,
+        Err(err) => {
+            eprintln!("Error: {err}");
+            process::exit(1);
+        }
+    };
+
+    let opts = ExtractOptions {
+        output: None,
+        format: OutputFormat::AutoCopy,
+        track: TrackSelection::DefaultFirst,
+        split_video: false,
+        overwrite: false,
+        bitrate: None,
+        quiet: false,
+    };
+
+    match extract::extract_file(path, &info, &opts) {
+        Ok(res) => {
+            for a in res.audio_outputs {
+                println!("Audio: {}", a.display());
             }
-            println!("Audio tracks: {}", info.audio_streams.len());
-            for s in &info.audio_streams {
-                println!(
-                    "  [{}] codec={} channels={} sample_rate={}",
-                    s.audio_index,
-                    s.codec,
-                    s.channels.map_or("?".into(), |c| c.to_string()),
-                    s.sample_rate.map_or("?".into(), |r| r.to_string())
-                );
+            if let Some(v) = res.video_output {
+                println!("Muted video: {}", v.display());
             }
         }
         Err(err) => {

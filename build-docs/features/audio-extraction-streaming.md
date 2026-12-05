@@ -1,7 +1,7 @@
 # Feature: audio-extraction-streaming
 
 Priority: P0
-Status: planned
+Status: done (committed)
 
 ## Purpose
 - Problem it solves: Extracts audio from any video (25 MB or 5 GB+) in constant memory using fast lossless stream copy by default (`-c:a copy`), with optional transcoding (`mp3`, `wav`, `flac`, `aac`, `opus`), multi-track selection, optional muted-video splitting (`--split`), and live progress reporting.
