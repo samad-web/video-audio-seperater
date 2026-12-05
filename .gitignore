@@ -1,0 +1,16 @@
+/target/
+.env
+.env.*
+*.log
+*.tmp
+*.mp4
+*.mkv
+*.mov
+*.avi
+*.webm
+*.mp3
+*.m4a
+*.wav
+*.flac
+*.opus
+*.aac
