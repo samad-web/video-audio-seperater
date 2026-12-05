@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-05 feat(batch-and-cli-ergonomics)
+- Built: full pure-`std` CLI flag parser (`--help`, `--version`, `--probe-only`, `-o`, `-f`, `-b`, `-t`, `--all-tracks`, `--split`, `-y`, `-q`), top-level directory batch mode, and sequential error-resilient runner (`src/cli.rs`, `src/main.rs`).
+
 ## 2026-12-05 feat(audio-extraction-streaming)
 - Built: Streaming O(1)-RAM audio extraction (`-c:a copy` default, `mp3`/`wav`/`flac`/`aac`/`opus` transcoding, multi-track `--track`/`--all-tracks`, `--split` muted video, overwrite guard, `-progress pipe:1` progress output) in `src/extract.rs`.
 

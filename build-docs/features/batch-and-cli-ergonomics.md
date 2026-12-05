@@ -1,7 +1,7 @@
 # Feature: batch-and-cli-ergonomics
 
 Priority: P1
-Status: planned
+Status: done (committed)
 
 ## Purpose
 - Problem it solves: Makes `vasplit` flexible for real-world workflows—single file, multiple files, or an entire folder of videos—with clean CLI parsing (`--help`, `--version`, `--probe-only`, `-o` output file or directory) and clear summary/error reporting.

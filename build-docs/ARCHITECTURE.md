@@ -4,7 +4,8 @@
 - Single-binary Rust CLI (`vasplit`) that inspects video files with `ffprobe` and extracts audio (and optionally muted video) by streaming through `ffmpeg` subprocesses with constant O(1) RAM regardless of whether the file is 25 MB or 5 GB+.
 
 ## Components and module boundaries
-- `src/main.rs`: Entry point, CLI argument parsing (`Args`), exit-code mapping, user-facing output.
+- `src/main.rs`: Entry point connecting `cli::parse_args` and `cli::run_cli` to stdio and exit codes.
+- `src/cli.rs`: Pure-`std` CLI parser (`parse_args`), top-level directory scanner (`collect_inputs`), `--probe-only` formatting, and sequential batch runner (`run_cli`).
 - `src/probe.rs`: Preflight check (`ffmpeg`/`ffprobe` on `PATH`) and `ffprobe` stream/duration probing (`MediaInfo`, `AudioStream`).
 - `src/extract.rs`: Builds and executes `ffmpeg` commands for audio extraction (`-vn -c:a copy` or transcode), optional muted video (`--split`), overwrite guards, and live progress parsing (`-progress pipe:1`).
 

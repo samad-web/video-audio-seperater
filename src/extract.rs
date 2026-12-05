@@ -44,7 +44,6 @@ impl OutputFormat {
 }
 
 #[allow(dead_code)] // Variants Index/All wired in batch-and-cli-ergonomics CLI parser
-#[allow(dead_code)] // Variants Index and All are wired to CLI flags in batch-and-cli-ergonomics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrackSelection {
     DefaultFirst,
