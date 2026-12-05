@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-05 feat(sarvam-transcription-summary)
+- Built: `.env` / `.env.example` config loader (`src/env.rs`), pure-`std` JSON parser (`src/json.rs`), Sarvam Batch STT diarized transcription + `sarvam-105b` details/summary extraction over `curl -K -` (`src/sarvam.rs`), and `--transcribe`/`--summarize`/`--lang`/`--speakers` CLI flags (`src/cli.rs`).
+
 ## 2026-12-05 feat(batch-and-cli-ergonomics)
 - Built: full pure-`std` CLI flag parser (`--help`, `--version`, `--probe-only`, `-o`, `-f`, `-b`, `-t`, `--all-tracks`, `--split`, `-y`, `-q`), top-level directory batch mode, and sequential error-resilient runner (`src/cli.rs`, `src/main.rs`).
 

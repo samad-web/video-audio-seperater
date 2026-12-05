@@ -13,10 +13,12 @@ Status: approved 2026-12-05
   - Optional `--split` flag to also write a muted video-only file (`-an -c:v copy`).
   - Live progress indicator (`%`, speed, ETA) for large 5 GB+ files and safe non-destructive overwrite behavior.
   - Batch input support (multiple file paths or directory input).
+  - `.env` configuration (`SARVAM_API_KEY`) for Sarvam AI diarized transcription (`--transcribe`) and structured details/summary extraction (`--summarize`).
 - Out of scope:
   - GUI or web frontend.
   - AI stem/vocal separation (e.g., Demucs/Spleeter separating vocals from music).
   - Bundling/compiling FFmpeg C libraries into the binary.
+  - Splitting single files longer than Sarvam Batch STT's 2-hour limit automatically (rejected cleanly with clear message).
 
 ## Project memory
 - Decisions/constraints from `MEMORY.md`:
@@ -30,11 +32,13 @@ Status: approved 2026-12-05
 | P0 | project-scaffold-and-probe | [project-scaffold-and-probe.md](features/project-scaffold-and-probe.md) | Sets up Cargo crate, verifies `ffmpeg`/`ffprobe`, inspects streams & duration without reading files into RAM. |
 | P0 | audio-extraction-streaming | [audio-extraction-streaming.md](features/audio-extraction-streaming.md) | Core streaming audio separation (`copy` or transcode), multi-track, `--split`, and live progress for 25 MB–5 GB+ files. |
 | P1 | batch-and-cli-ergonomics | [batch-and-cli-ergonomics.md](features/batch-and-cli-ergonomics.md) | Multiple files / folder batch mode, clear error diagnostics, and `--help` CLI polish. |
+| P1 | sarvam-transcription-summary | [sarvam-transcription-summary.md](features/sarvam-transcription-summary.md) | Loads `.env` (`SARVAM_API_KEY`), runs Sarvam diarized transcription, and extracts structured details and summary. |
 
 ## Build order
 1. `project-scaffold-and-probe` because extraction depends on Cargo project setup, tool availability checks, and knowing audio codecs/duration.
 2. `audio-extraction-streaming` because it delivers the core audio (and optional muted video) separation with live progress.
 3. `batch-and-cli-ergonomics` because batch processing and ergonomic CLI flags build directly on top of single-file extraction.
+4. `sarvam-transcription-summary` because it runs on top of the extracted audio output and CLI pipeline.
 
 ## Open questions
 - May I install Rust (`Rustlang.Rustup`) via `winget` so we can compile and run tests?

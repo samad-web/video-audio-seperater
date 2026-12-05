@@ -52,6 +52,10 @@ pub fn check_tools() -> Result<(), ProbeError> {
     Ok(())
 }
 
+pub fn check_curl() -> Result<(), ProbeError> {
+    check_tool("curl")
+}
+
 pub fn check_tool(name: &str) -> Result<(), ProbeError> {
     match Command::new(name)
         .arg("-version")

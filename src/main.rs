@@ -1,8 +1,11 @@
 mod cli;
+mod env;
 mod extract;
+mod json;
 mod probe;
+mod sarvam;
 
-use std::env;
+use std::env as std_env;
 use std::io;
 use std::process;
 
@@ -10,7 +13,7 @@ fn main() {
     let mut stdout = io::stdout();
     let mut stderr = io::stderr();
 
-    let action = match cli::parse_args(env::args_os().skip(1)) {
+    let action = match cli::parse_args(std_env::args_os().skip(1)) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("Error: {e}");

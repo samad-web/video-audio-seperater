@@ -1,5 +1,7 @@
+use crate::env as dotenv;
 use crate::extract::{self, ExtractOptions, OutputFormat, TrackSelection};
 use crate::probe::{self, MediaInfo};
+use crate::sarvam;
 use std::error::Error;
 use std::ffi::OsString;
 use std::fmt;
@@ -24,6 +26,10 @@ pub struct CliConfig {
     pub probe_only: bool,
     pub bitrate: Option<String>,
     pub quiet: bool,
+    pub transcribe: bool,
+    pub summarize: bool,
+    pub lang: Option<String>,
+    pub num_speakers: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,6 +69,10 @@ OPTIONS:
         --split              Also write muted video (<name>_muted.<ext>)
     -y, --overwrite          Overwrite existing output files
         --probe-only         Show audio stream info without extracting
+        --transcribe         Transcribe with Sarvam diarization (uses .env SARVAM_API_KEY)
+        --summarize          Transcribe + extract details & summary via Sarvam LLM
+        --lang <CODE>        Sarvam STT language (e.g. en-IN, hi-IN, unknown)
+        --speakers <N>       Expected speaker count for diarization (1-20)
     -q, --quiet              Suppress progress output
     -h, --help               Print help information
     -V, --version            Print version"
@@ -89,6 +99,10 @@ where
     let mut probe_only = false;
     let mut bitrate: Option<String> = None;
     let mut quiet = false;
+    let mut transcribe = false;
+    let mut summarize = false;
+    let mut lang: Option<String> = None;
+    let mut num_speakers: Option<u32> = None;
     let mut raw_positionals = false;
 
     while let Some(arg_os) = iter.next() {
@@ -106,6 +120,30 @@ where
             "--split" => split_video = true,
             "-y" | "--overwrite" => overwrite = true,
             "--probe-only" => probe_only = true,
+            "--transcribe" => transcribe = true,
+            "--summarize" => {
+                transcribe = true;
+                summarize = true;
+            }
+            "--lang" => {
+                let val = next_value(&mut iter, &arg)?;
+                let s = val.to_string_lossy().trim().to_string();
+                if s.is_empty() {
+                    return Err(CliError("Language code cannot be empty.".to_string()));
+                }
+                lang = Some(s);
+            }
+            "--speakers" => {
+                let val = next_value(&mut iter, &arg)?;
+                let s = val.to_string_lossy();
+                let n = s.parse::<u32>().map_err(|_| {
+                    CliError(format!("Invalid speaker count '{s}'. Expected 1..=20."))
+                })?;
+                if !(1..=20).contains(&n) {
+                    return Err(CliError("Speaker count must be between 1 and 20.".to_string()));
+                }
+                num_speakers = Some(n);
+            }
             "-q" | "--quiet" => quiet = true,
             "-o" | "--output" => {
                 let val = next_value(&mut iter, &arg)?;
@@ -169,6 +207,10 @@ where
         probe_only,
         bitrate,
         quiet,
+        transcribe,
+        summarize,
+        lang,
+        num_speakers,
     }))
 }
 
@@ -255,6 +297,18 @@ fn write_probe_report(path: &Path, info: &MediaInfo, out: &mut dyn Write) {
     }
 }
 
+fn derived_text_path(audio_path: &Path, suffix: &str) -> PathBuf {
+    let parent = audio_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let stem = audio_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("output");
+    parent.join(format!("{stem}{suffix}"))
+}
+
 pub fn run_cli(action: CliAction, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let cfg = match action {
         CliAction::Help => {
@@ -272,6 +326,22 @@ pub fn run_cli(action: CliAction, out: &mut dyn Write, err: &mut dyn Write) -> i
         let _ = writeln!(err, "Error: {e}");
         return 1;
     }
+
+    let sarvam_cfg = if !cfg.probe_only && (cfg.transcribe || cfg.summarize) {
+        if let Err(e) = probe::check_curl() {
+            let _ = writeln!(err, "Error: {e}");
+            return 1;
+        }
+        match dotenv::load_sarvam_config(cfg.lang.as_deref()) {
+            Ok(sc) => Some(sc),
+            Err(e) => {
+                let _ = writeln!(err, "Error: {e}");
+                return 1;
+            }
+        }
+    } else {
+        None
+    };
 
     let files = match collect_inputs(&cfg.inputs) {
         Ok(f) => f,
@@ -340,11 +410,74 @@ pub fn run_cli(action: CliAction, out: &mut dyn Write, err: &mut dyn Write) -> i
 
         match extract::extract_file(file, &info, &file_opts) {
             Ok(res) => {
-                for a in res.audio_outputs {
+                for a in &res.audio_outputs {
                     let _ = writeln!(out, "Audio: {}", a.display());
                 }
                 if let Some(v) = res.video_output {
                     let _ = writeln!(out, "Muted video: {}", v.display());
+                }
+                if let Some(ref sc) = sarvam_cfg {
+                    for a in &res.audio_outputs {
+                        let tx_json_path = derived_text_path(a, "_transcript.json");
+                        let tx_txt_path = derived_text_path(a, "_transcript.txt");
+                        let sum_path = derived_text_path(a, "_summary.md");
+
+                        if !cfg.overwrite
+                            && (tx_json_path.exists()
+                                || tx_txt_path.exists()
+                                || (cfg.summarize && sum_path.exists()))
+                        {
+                            let _ = writeln!(
+                                err,
+                                "Error [{}]: transcript/summary output already exists (pass --overwrite to replace)",
+                                a.display()
+                            );
+                            had_error = true;
+                            continue;
+                        }
+
+                        match sarvam::transcribe_diarized(
+                            sc,
+                            a,
+                            info.duration_us,
+                            cfg.num_speakers,
+                            cfg.quiet,
+                        ) {
+                            Ok(tx) => {
+                                let formatted = sarvam::format_diarized_transcript(&tx);
+                                if let Err(e) = fs::write(&tx_json_path, &tx.raw_json)
+                                    .and_then(|_| fs::write(&tx_txt_path, &formatted))
+                                {
+                                    let _ = writeln!(err, "Error writing transcript: {e}");
+                                    had_error = true;
+                                    continue;
+                                }
+                                let _ = writeln!(out, "Transcript (JSON): {}", tx_json_path.display());
+                                let _ = writeln!(out, "Transcript (Text): {}", tx_txt_path.display());
+
+                                if cfg.summarize {
+                                    match sarvam::summarize_transcript(sc, &tx, cfg.quiet) {
+                                        Ok(summary) => {
+                                            if let Err(e) = fs::write(&sum_path, &summary) {
+                                                let _ = writeln!(err, "Error writing summary: {e}");
+                                                had_error = true;
+                                            } else {
+                                                let _ = writeln!(out, "Summary: {}", sum_path.display());
+                                            }
+                                        }
+                                        Err(e) => {
+                                            let _ = writeln!(err, "Error [{}]: {e}", a.display());
+                                            had_error = true;
+                                        }
+                                    }
+                                }
+                            }
+                            Err(e) => {
+                                let _ = writeln!(err, "Error [{}]: {e}", a.display());
+                                had_error = true;
+                            }
+                        }
+                    }
                 }
             }
             Err(e) => {
@@ -524,6 +657,28 @@ mod tests {
 
         let missing_input = parse_args(os_vec(&["--quiet"])).unwrap_err();
         assert!(missing_input.0.contains("No input"));
+
+        let bad_speakers = parse_args(os_vec(&["--speakers", "0", "a.mp4"])).unwrap_err();
+        assert!(bad_speakers.0.contains("between 1 and 20"));
+
+        let sum_action = parse_args(os_vec(&[
+            "--summarize",
+            "--lang",
+            "hi-IN",
+            "--speakers",
+            "2",
+            "a.mp4",
+        ]))
+        .unwrap();
+        match sum_action {
+            CliAction::Run(c) => {
+                assert!(c.transcribe);
+                assert!(c.summarize);
+                assert_eq!(c.lang.as_deref(), Some("hi-IN"));
+                assert_eq!(c.num_speakers, Some(2));
+            }
+            _ => panic!("expected Run action"),
+        }
 
         let _ = fs::remove_dir_all(&dir);
     }

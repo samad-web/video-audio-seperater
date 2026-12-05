@@ -8,6 +8,9 @@
 - `src/cli.rs`: Pure-`std` CLI parser (`parse_args`), top-level directory scanner (`collect_inputs`), `--probe-only` formatting, and sequential batch runner (`run_cli`).
 - `src/probe.rs`: Preflight check (`ffmpeg`/`ffprobe` on `PATH`) and `ffprobe` stream/duration probing (`MediaInfo`, `AudioStream`).
 - `src/extract.rs`: Builds and executes `ffmpeg` commands for audio extraction (`-vn -c:a copy` or transcode), optional muted video (`--split`), overwrite guards, and live progress parsing (`-progress pipe:1`).
+- `src/env.rs`: Loads `.env` key-value pairs safely (without overriding existing OS env vars) to resolve `SARVAM_API_KEY` and optional model/language defaults.
+- `src/json.rs`: Minimal pure-`std` JSON parser/serializer (`JsonValue`) for Sarvam REST API payloads and transcript parsing.
+- `src/sarvam.rs`: Sarvam AI Batch STT (`saaras:v4` with diarization) and Chat Completions (`sarvam-105b` summary/details) client over `curl.exe -K -`.
 
 ## Data flow
 1. `main` parses CLI args (`input`, optional `output`, `--format`, `--track`, `--split`, `--overwrite`, `--all-tracks`).
@@ -21,4 +24,5 @@
 - `ExtractConfig`: `{ input: PathBuf, output_dir_or_file: Option<PathBuf>, format: OutputFormat, track: TrackSelection, split_video: bool, overwrite: bool }`
 
 ## External services and secrets (names only, never values)
-- Local system binaries only (`ffmpeg`, `ffprobe`). No network calls, no secrets.
+- Local system binaries (`ffmpeg`, `ffprobe`, `curl`).
+- Sarvam AI REST API (`https://api.sarvam.ai`): authenticated via `SARVAM_API_KEY` (loaded from OS env or `.env`, never logged or passed on command line).
